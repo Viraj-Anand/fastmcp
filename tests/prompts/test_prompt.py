@@ -1154,3 +1154,13 @@ class TestPromptCallableAndConcurrency:
             prompt.render(),
         )
         assert all(r.messages == [Message("done")] for r in results)
+
+
+class TestNonStringConstraintViolation:
+    async def test_non_string_constraint_violation_is_client_error(self):
+        def positive_prompt(x: Annotated[int, Field(gt=0)]) -> str:
+            return f"x={x}"
+
+        prompt = Prompt.from_function(positive_prompt)
+        with pytest.raises(ValidationError):
+            await prompt.render({"x": -5})

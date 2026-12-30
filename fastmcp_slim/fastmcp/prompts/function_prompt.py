@@ -399,16 +399,23 @@ class FunctionPrompt(Prompt):
 
         # self.fn is wrapped by without_injected_parameters which handles
         # dependency resolution internally
-        if is_coroutine_function(self.fn):
-            result = await type_adapter.validate_python(kwargs)
-        else:
-            # Run sync functions in threadpool to avoid blocking the event loop
-            result = await call_sync_fn_in_threadpool(
-                type_adapter.validate_python, kwargs
-            )
-            # Handle sync wrappers that return awaitables (e.g., partial(async_fn))
-            if inspect.isawaitable(result):
-                result = await result
+        try:
+            if is_coroutine_function(self.fn):
+                result = await type_adapter.validate_python(kwargs)
+            else:
+                # Run sync functions in threadpool to avoid blocking the event loop
+                result = await call_sync_fn_in_threadpool(
+                    type_adapter.validate_python, kwargs
+                )
+                # Handle sync wrappers that return awaitables (e.g., partial(async_fn))
+                if inspect.isawaitable(result):
+                    result = await result
+        except pydantic_core.ValidationError as e:
+            # Non-string arguments skip string conversion; report them as client errors too
+            raise ValidationError(
+                f"Invalid arguments for prompt '{self.name}': {e}",
+                log_level=logging.WARNING,
+            ) from None
 
         return self.convert_result(result)
 
